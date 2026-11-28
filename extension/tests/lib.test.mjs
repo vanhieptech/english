@@ -701,3 +701,27 @@ test('why lines: important = confident or top recurring code', async () => {
   errs[0].why = 'đã ghi';
   assert.equal(missingWhy(errs, d).length, 7 - 1 + 1);
 });
+
+test('backlog: missed tests carry over until made up or dismissed', async () => {
+  const { backlog } = await import('../lib/backlog.js');
+  const today = dateForDay(10, EXAM);
+  const d8 = dateForDay(8, EXAM);
+  const d9 = dateForDay(9, EXAM);
+  let b = backlog(db(), today);
+  assert.equal(b[0].id, 'full');
+  assert.equal(b[0].date, d8);
+  // Made up one day late → gone.
+  b = backlog(db({ results: [{ kind: 'full', date: d9, L: 300, R: 300 }] }), today);
+  assert.ok(!b.some((x) => x.id === 'full'));
+  // Dismissed → gone.
+  b = backlog(db({ ignore: { sessions: [], errorKeys: [], backlog: [`${d8}|full`] } }), today);
+  assert.ok(!b.some((x) => x.id === 'full'));
+  // A Part set shown on day 9 and never done stays; done later → gone.
+  const a = { set: 'parroto-toeic-vol-1', test: 3, parts: ['P5'] };
+  const withAssign = { assign: { [d9]: { R: a } } };
+  const hasR = (x) => x.some((t) => t.date === d9 && t.id === 'R');
+  if (buildDay(db(withAssign), d9).tasks.some((t) => t.id === 'R')) {
+    assert.ok(hasR(backlog(db(withAssign), today)));
+    assert.ok(!hasR(backlog(db({ ...withAssign, results: [{ kind: 'part', part: 'P5', set: a.set, test: 3, date: today, correct: 20, total: 30 }] }), today)));
+  }
+});

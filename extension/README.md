@@ -159,6 +159,15 @@ Khi làm Reading trên Parroto (đề full hoặc chỉ P5–P7, Test/Practice M
 - Dòng này **hiện lại khi làm lại**. Trên Parroto, chế độ làm lại ẩn dòng này cho tới khi bạn chọn xong đáp án, rồi hiện "Lần trước bạn ghi: …". Trong Sổ lỗi, mỗi câu đến hạn có mục 📝 để mở xem sau khi làm.
 - Sổ lỗi nhắc số câu quan trọng còn thiếu dòng vì sao, kèm nút mở trang kết quả.
 
+## Việc còn nợ (v0.20)
+
+- Lịch mỗi ngày được dựng lại từ lộ trình, nên việc chưa xong hôm qua không tự sang hôm nay. Riêng làm lại câu sai, ôn thẻ từ đến hạn và bài dictation tiếp theo vốn đã tự dồn.
+- Thẻ **Việc còn nợ** ở đầu tab Hôm nay liệt kê các **bài kiểm tra** của 4 ngày trước mà bạn chưa làm: đề full, bài mốc, nửa đề, và Part theo đề đã được xếp. Đề full và bài mốc đứng đầu.
+- Mỗi việc có nút mở đề và nút **Bỏ qua**. Làm bù xong thì việc tự biến mất:
+  - Đề full, nửa đề, bài mốc: mỗi bài cùng loại làm sau ngày đó sẽ trừ đi một việc nợ, tính từ việc cũ nhất.
+  - Part theo đề: biến mất khi đúng đề và Part đó có kết quả.
+- Việc nợ quá 4 ngày không còn hiện nữa.
+
 ## Quy tắc tự điều chỉnh (từ ngày 9)
 
 | Điều kiện (7 ngày qua) | Điều chỉnh |

@@ -27,7 +27,7 @@ export const DEFAULTS = {
   meta: { lastBackup: '', scraperWarnings: {} },
   autoResults: [],
   parroto: { history: [], analytics: null },
-  ignore: { sessions: [], errorKeys: [] },
+  ignore: { sessions: [], errorKeys: [], backlog: [] },
   drill: { items: {}, log: [] },
   vocab: { snaps: {}, rates: {} },
   review: {},

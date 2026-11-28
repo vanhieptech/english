@@ -14,6 +14,7 @@ import { lineChart, barChart, rateBars } from '../lib/charts.js';
 import { weekCompare } from '../lib/rules.js';
 import { skillWeek, checkpoints, extraHalfSuggestion } from '../lib/progress.js';
 import { missingWhy } from '../lib/why.js';
+import { backlog } from '../lib/backlog.js';
 import { newWordsOn, reviewsOn, vocabDay } from '../lib/vocab.js';
 import { initDrill, renderDrill, handleClick as drillClick, handleKey as drillKey, stopDrillMedia, resumeDrill, startExternal } from './drill-ui.js';
 
@@ -117,6 +118,7 @@ function renderToday() {
       <div style="flex-basis:100%" class="progressbar"><div style="width:${r.tasks.length ? (doneN / r.tasks.length) * 100 : 0}%"></div></div>
     </div>`;
   for (const n of r.notices) html += `<div class="card notice">${esc(n)}</div>`;
+  html += renderBacklog(d);
   html += renderProgressCard(d);
   const extra = extraHalfSuggestion(db, d);
   if (extra && !r.tasks.some((t) => ['full', 'halfL', 'halfR'].includes(t.id))) html += `<div class="card notice">➕ ${esc(extra.text)}</div>`;
@@ -161,6 +163,20 @@ function renderToday() {
   html += `<h2>Thời gian trên Parroto hôm nay</h2><div class="card">${rows.length ? rows.map(([k, v]) => `<div>${esc(cats[k] || k)}: <b>${Math.round(v / 60)}'</b></div>`).join('') : '<span class="muted small">Chưa có. Extension chỉ đếm khi tab Parroto đang mở và bạn đang thao tác (rảnh quá 2 phút thì ngừng đếm).</span>'}</div>`;
   html += `<h3>Ghi chú hôm nay</h3><textarea data-daily="note" placeholder="Hôm nay sai gì, vì sao (2 phút)">${esc(daily.note || '')}</textarea>`;
   el.innerHTML = html;
+}
+
+// Tests skipped in the last 4 days and not made up yet (they no longer appear in their own day's list).
+function renderBacklog(d) {
+  const list = backlog(db, d);
+  if (!list.length) return '';
+  const why = { full: 'đề full là mốc để đo tiến bộ', checkpoint: 'bài mốc để so tiến bộ', halfL: 'nửa đề', halfR: 'nửa đề' };
+  return `<div class="card notice"><b>Việc còn nợ (${list.length})</b> <span class="muted small">— bài kiểm tra những ngày trước chưa làm. Làm bù xong thì tự biến mất.</span>
+    ${list.map((m) => `<div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span class="small"><b>${esc(formatVN(m.date))}</b> · ${esc(m.title)}${why[m.id] ? ` <span class="muted">(${why[m.id]})</span>` : ''}</span>
+      ${m.link ? `<button class="btn primary" data-open="${esc(m.link)}">${esc(m.linkLabel || 'Mở')}</button>` : ''}
+      <button class="btn" data-backlog-skip="${esc(m.key)}" title="Bỏ việc này khỏi danh sách nợ">Bỏ qua</button>
+    </div>`).join('')}
+    <div class="muted small" style="margin-top:6px">Ưu tiên đề full và bài mốc trước. Nếu hôm nay đã có đề full theo lịch, làm đề hôm nay trước rồi bù sau.</div></div>`;
 }
 
 // Skill indicators this week vs last week, shown at the top of Hôm nay.
@@ -639,6 +655,11 @@ document.addEventListener('click', async (ev) => {
   if (t.dataset.goto) return switchTab(t.dataset.goto);
   if (currentTab === 'drill' && drillClick(t)) return;
   if (t.dataset.open) return openUrl(t.dataset.open);
+  if (t.dataset.backlogSkip) {
+    const key = t.dataset.backlogSkip;
+    await store.update('ignore', (ig) => ({ ...ig, backlog: [...new Set([...(ig.backlog || []), key])] }));
+    return;
+  }
   if (t.dataset.task) {
     const id = t.dataset.task;
     const d = today();
