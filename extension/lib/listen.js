@@ -7,7 +7,7 @@ const RULES = [
   ['intent', /\bwhy does the (man|woman|speaker)\b.*\bsay\b|\bwhat does the (man|woman|speaker) (mean|imply)\b.*["“]/i],
   ['who', /^\s*who\b|\bwho (most likely )?(is|are)\b|\bwhat (is|are) the (man|woman|speakers?)'?s? (job|occupation|profession)\b|\bwhere (does|do) the (man|woman|speakers?|listeners?) (most likely )?work\b/i],
   ['place', /\bwhere\b/i],
-  ['topic', /\b(mainly (about|discussing)|purpose of|main topic|why is the (man|woman|speaker) calling|what is the (talk|announcement|message|broadcast|conversation) (mainly )?about)\b/i],
+  ['topic', /\b(mainly (about|discussing)|purpose of|main topic|why is the (man|woman|speaker) calling|what is the (talk|announcement|message|broadcast|conversation) (mainly )?about|what (are|is) the (speakers?|man|woman) (mainly )?(discussing|talking about))\b/i],
   ['problem', /\b(problem|concern|issue|complain|wrong|difficult)/i],
   ['reason', /^\s*why\b|\breason\b|\bcaused?\b/i],
   ['time', /^\s*when\b|\bwhat time\b|\bhow long\b|\bwhat day\b|\bdeadline\b/i],

@@ -164,9 +164,48 @@ Khi làm Reading trên Parroto (đề full hoặc chỉ P5–P7, Test/Practice M
 - Lịch mỗi ngày được dựng lại từ lộ trình, nên việc chưa xong hôm qua không tự sang hôm nay. Riêng làm lại câu sai, ôn thẻ từ đến hạn và bài dictation tiếp theo vốn đã tự dồn.
 - Thẻ **Việc còn nợ** ở đầu tab Hôm nay liệt kê các **bài kiểm tra** của 4 ngày trước mà bạn chưa làm: đề full, bài mốc, nửa đề, và Part theo đề đã được xếp. Đề full và bài mốc đứng đầu.
 - Mỗi việc có nút mở đề và nút **Bỏ qua**. Làm bù xong thì việc tự biến mất:
-  - Đề full, nửa đề, bài mốc: mỗi bài cùng loại làm sau ngày đó sẽ trừ đi một việc nợ, tính từ việc cũ nhất.
+  - Đề full, nửa đề, bài mốc: so số bài đã đến lượt theo lộ trình với số bài bạn đã làm (tính cả bài làm sớm, trước khi lộ trình bắt đầu). Còn thiếu bao nhiêu thì hiện bấy nhiêu việc gần nhất.
   - Part theo đề: biến mất khi đúng đề và Part đó có kết quả.
 - Việc nợ quá 4 ngày không còn hiện nữa.
+
+## Một task từ vựng gộp (v0.21)
+
+- Hai việc "Ôn thẻ từ đến hạn" và "Học N từ mới" được gộp thành một: **Từ vựng: ôn X thẻ (+ Y idiom mới)**, hiện tiến độ `ôn a/X · idiom b/Y · còn Z đến hạn`.
+- **Chỉ tiêu ôn X** = số thẻ đến hạn đầu ngày chia cho số ngày cần trả hết nợ (xong trước ngày thi khoảng 1 tuần, tối đa 10 ngày), cộng số thẻ mới đến hạn mỗi đêm. Số thẻ mới đến hạn mỗi đêm được đo từ số liệu Parroto các ngày trước. X luôn trong khoảng 100–300 thẻ.
+- **Từ mới** lấy từ bộ **Common TOEIC Idioms** (thành ngữ hay gặp ở câu hỏi ngụ ý Part 3/4 và Part 7), vì bộ ETS chính đã xem qua một lượt:
+  - Trên 600 thẻ đến hạn: tạm dừng từ mới.
+  - Từ 300 đến 600 thẻ: 10 idiom mới mỗi ngày.
+  - Dưới 300 thẻ: 20 idiom mới mỗi ngày (không vượt "Từ mới mỗi ngày" trong Cài đặt).
+  - Ngày làm đề và tuần cuối: chỉ ôn.
+- Thời lượng tính khoảng 7 giây mỗi thẻ ôn và 1 phút mỗi idiom mới.
+
+## Đếm lượt ôn từ chính xác (v0.21.1)
+
+- Parroto ôn từ ở trang `/vocabulary/review` với các chế độ Guess, Flashcard, Quiz, Quiz Reverse, Shadowing. Ở trang này, extension đọc bộ đếm **REVIEW PROGRESS x / y** của Parroto. Mỗi lần x tăng là ghi ngay 1 lượt ôn, kể cả khi bạn chấm bằng phím hoặc ở chế độ Quiz. Reload hay thoát trang không làm mất lượt đã ghi; lần đọc đầu tiên sau khi mở trang chỉ dùng làm mốc.
+- Ở các trang khác, extension vẫn đếm theo cú bấm Again/Hard/Good/Easy/Master như cũ.
+- Panel tự cập nhật ngay sau mỗi lượt (`ôn a/X` trong task Từ vựng).
+
+## Parroto tiếng Việt (/vi/) (v0.22)
+
+- Mọi nút mở Parroto trong extension (đề, kết quả, Vocabulary, bài dictation…) giờ mở trang tiếng Việt `parroto.app/vi/...`.
+- Extension đọc được trang Parroto ở cả tiếng Anh lẫn tiếng Việt:
+  - kết quả đề (Kết quả bài thi, KẾT QUẢ THEO PART, BẢN ĐỒ CÂU HỎI, Câu N, SAI, Giải thích)
+  - lịch sử làm bài (ngày viết kiểu ngày/tháng/năm)
+  - phân tích (ĐIỂM YẾU, "sai N lần")
+  - thống kê từ vựng (Thống Kê Học Tập, Đến Hạn…)
+  - trang ôn từ (TIẾN ĐỘ ÔN TẬP, nút Học lại / Khó / Tốt / Dễ / Thành thạo)
+- Trên trang tiếng Việt mỗi phương án có thêm dòng dịch; extension chỉ lấy dòng tiếng Anh để nhận dạng dạng P5 và tra từ.
+- Trang làm đề tiếng Việt (nút NỘP BÀI, tiêu đề "Câu N", nút "Đánh dấu"): khung nghe 🎧, khung mốc giờ ⏱ và thẻ mẹo 💡 đều chạy (v0.23.1).
+- Tiêu đề tab trang kết quả tiếng Việt không có tên đề ("Kết quả thi TOEIC"). Extension lấy tên đề từ Lịch sử làm bài, giữ tên đã biết, và tự vá kết quả "unknown" khi đọc được lịch sử (v0.23.2).
+- Chưa kiểm tra: chữ "LESSON COMPLETE" ở cuối bài dictation/shadowing trên trang tiếng Việt. Nếu điểm bài nghe không tự ghi, hãy báo lại.
+
+## Bắt lượt ôn qua API của Parroto (v0.23)
+
+- Mỗi lần bạn chấm một thẻ (ở trang ôn, khi học bộ thẻ, mọi chế độ, tiếng Việt hay tiếng Anh, chấm bằng chuột hay phím), Parroto gửi một request `POST https://api.parroto.app/api/learning-vocabulary/submit`. Service worker theo dõi request này bằng `chrome.webRequest` và cộng 1 lượt ôn ngay khi request thành công.
+- Extension chỉ dùng việc request thành công hay không. Nội dung request (đã mã hoá) không được đọc hay giải mã.
+- (v0.23.3) Có ba nguồn đếm độc lập cho cùng các thẻ: request API, bộ đếm "Đã hoàn thành" trên trang ôn, và cú bấm nút chấm (trừ "Học lại"). Tổng của ngày là **số lớn nhất** trong ba nguồn, không phải tổng cộng, nên một nguồn bỏ sót cũng không làm tổng thấp đi, và không bị đếm đôi. Task Từ vựng ghi rõ số của từng nguồn.
+- Số chính xác nhất theo phía Parroto là "Tổng số Lần Ôn tập" ở trang Vocabulary: mở trang đó sau khi ôn, extension so với hôm trước và lấy số này nếu nó lớn hơn.
+- Cần thêm quyền `webRequest` và `https://api.parroto.app/*`. Bản cài từ thư mục (unpacked) nhận quyền mới khi bấm Reload.
 
 ## Quy tắc tự điều chỉnh (từ ngày 9)
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TOEIC Coach",
-  "version": "0.20.0",
+  "version": "0.23.4",
   "description": "Lộ trình TOEIC 30 ngày quanh Parroto: việc hôm nay, sổ lỗi, tự ghi nhận tiến độ. Dữ liệu chỉ nằm trên máy.",
   "permissions": [
     "storage",
@@ -10,11 +10,13 @@
     "notifications",
     "downloads",
     "sidePanel",
-    "tabs"
+    "tabs",
+    "webRequest"
   ],
   "host_permissions": [
     "https://assets.parroto.app/*",
-    "https://parroto.app/*"
+    "https://parroto.app/*",
+    "https://api.parroto.app/*"
   ],
   "background": {
     "service_worker": "sw.js",

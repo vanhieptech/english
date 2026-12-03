@@ -4,7 +4,7 @@ import * as store from './lib/store.js';
 import { today } from './lib/dates.js';
 import { buildDay } from './lib/plan.js';
 import { dueErrors, applyRedo, scheduleNew } from './lib/rules.js';
-import { LINKS, slugify, parseUSDate } from './lib/constants.js';
+import { LINKS, slugify, parseUSDate, parseTestName } from './lib/constants.js';
 import { toResult } from './lib/autoresult.js';
 import { addSaved } from './lib/vocab.js';
 
@@ -13,6 +13,31 @@ let queue = Promise.resolve();
 function serial(fn) {
   queue = queue.then(fn).catch((e) => console.error('[TOEIC Coach]', e));
   return queue;
+}
+
+// Each card rated on Parroto (review page, deck study, any mode or language) sends one
+// POST .../learning-vocabulary/submit. Only the fact that it succeeded is used; the body is not read.
+const SUBMIT_URL = 'https://api.parroto.app/api/learning-vocabulary/submit*';
+chrome.webRequest.onCompleted.addListener((det) => {
+  if (det.method !== 'POST' || det.statusCode < 200 || det.statusCode >= 300) return;
+  const d = today();
+  serial(() => store.update('vocab', (v) => {
+    const rates = { ...(v.rates || {}) };
+    const day = { ...(rates[d] || {}) };
+    day.api = (day.api || 0) + 1;
+    rates[d] = withTotal(day);
+    return { ...v, rates, apiAt: Date.now() };
+  }));
+}, { urls: [SUBMIT_URL] });
+
+// Three independent counts of cards rated today: API submits, Parroto's on-page "Completed" counter,
+// and rating-button clicks (pages other than the review page). They describe the same cards, so the
+// day's total is the largest of them, never their sum: one source missing cards cannot lower it.
+// "Again" puts the card back in the session (no submit, not counted as completed by Parroto).
+const RATING_KEYS = ['Hard', 'Good', 'Easy', 'Master'];
+function withTotal(day) {
+  const clicks = RATING_KEYS.reduce((n, k) => n + (day[k] || 0), 0);
+  return { ...day, total: Math.max(day.api || 0, day.review || 0, clicks) };
 }
 
 chrome.runtime.onInstalled.addListener(() => setup());
@@ -116,19 +141,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const parroto = await store.get('parroto');
       const h = (parroto.history || []).find((x) => x.session === msg.raw.session);
       const date = (h && h.date) || d;
+      // Vietnamese result pages have no test name in the tab title: use the history entry instead.
+      const raw = !parseTestName(msg.raw.testName) && h ? { ...msg.raw, testName: h.testName } : msg.raw;
       await store.update('autoResults', (list) => {
-        const r = toResult(msg.raw, date);
+        const r = toResult(raw, date);
         const i = list.findIndex((x) => x.session === r.session);
-        if (i >= 0) list[i] = { ...r, date: list[i].date };
-        else list.push(r);
+        if (i >= 0) {
+          const old = list[i];
+          const keep = r.set === 'unknown' && old.set && old.set !== 'unknown' ? { set: old.set, test: old.test } : {};
+          list[i] = { ...r, ...keep, date: old.date };
+        } else list.push(r);
         return list;
       });
     });
   } else if (msg.type === 'history') {
     serial(() => store.update('parroto', (p) => {
-      const items = msg.items.map((it) => ({ ...it, date: parseUSDate(it.dateText) }));
+      const items = msg.items.map((it) => ({ ...it, date: it.dateISO || parseUSDate(it.dateText) }));
       return { ...p, history: items, historyAt: d };
     }));
+    // Results read before their history entry was known get their test name now.
+    serial(() => store.update('autoResults', (list) => list.map((r) => {
+      if (r.set && r.set !== 'unknown') return r;
+      const h = msg.items.find((it) => it.session === r.session);
+      const t = h && parseTestName(h.testName);
+      return t ? { ...r, set: t.set, test: t.test } : r;
+    })));
   } else if (msg.type === 'review') {
     serial(() => store.update('review', (rv) => {
       const sess = { ...(rv[msg.session] || {}) };
@@ -190,13 +227,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.tabs.create({ url: chrome.runtime.getURL('panel/panel.html') + '?' + q.toString() });
   } else if (msg.type === 'vocabSave') {
     serial(() => store.update('vocab', (v) => ({ ...v, saved: addSaved(v.saved, msg, d) })));
+  } else if (msg.type === 'vocabProgress') {
+    serial(() => store.update('vocab', (v) => {
+      const rates = { ...(v.rates || {}) };
+      const day = { ...(rates[d] || {}) };
+      const n = Math.max(0, Math.min(50, Number(msg.n) || 0));
+      day.review = (day.review || 0) + n;
+      rates[d] = withTotal(day);
+      return { ...v, rates };
+    }));
   } else if (msg.type === 'vocabRate') {
     serial(() => store.update('vocab', (v) => {
       const rates = { ...(v.rates || {}) };
       const day = { ...(rates[d] || {}) };
       day[msg.rating] = (day[msg.rating] || 0) + 1;
-      day.total = (day.total || 0) + 1;
-      rates[d] = day;
+      rates[d] = withTotal(day);
       return { ...v, rates };
     }));
   } else if (msg.type === 'analytics') {

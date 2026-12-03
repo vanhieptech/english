@@ -122,7 +122,8 @@ test('rule: top error code A gives 3 dictations', () => {
 test('rule: overdue > 100 pauses new words', () => {
   const d = dateForDay(10, EXAM);
   const r = buildDay(db({ daily: { [d]: { overdue: 150 } } }), d);
-  assert.match(r.tasks.find((t) => t.id === 'new').title, /không học từ mới/);
+  assert.doesNotMatch(r.tasks.find((t) => t.id === 'srs').title, /idiom/);
+  assert.ok(!r.tasks.some((t) => t.id === 'new'));
 });
 
 test('no new words after day 25', () => {
@@ -435,7 +436,7 @@ test('vocabulary counts come from Parroto statistics and rating clicks', () => {
   assert.equal(newWordsOn(data, d), 25);
   const r = buildDay(data, d);
   assert.ok(r.tasks.find((t) => t.id === 'srs').done, 'due reached 0 after reviewing');
-  assert.ok(r.tasks.find((t) => t.id === 'new').done, '25 new words reached the daily target');
+  assert.match(r.tasks.find((t) => t.id === 'srs').title, /idiom mới/, 'small backlog opens new idioms');
   // Without snapshots, only clicks count and new words are unknown.
   const clicksOnly = db({ vocab: { snaps: {}, rates: { [d]: { total: 12 } } } });
   assert.equal(vocabDay(clicksOnly, d).reviews, 12);
@@ -443,7 +444,7 @@ test('vocabulary counts come from Parroto statistics and rating clicks', () => {
   // Parroto's Due count feeds the "too many overdue cards" rule when nothing was typed.
   const overdue = db({ vocab: { snaps: { [d]: { first: snap(10, 10, 150), last: snap(10, 10, 150) } }, rates: {} } });
   assert.equal(overdueOn(overdue, d), 150);
-  assert.match(buildDay(overdue, d).tasks.find((t) => t.id === 'new').title, /không học từ mới/);
+  assert.doesNotMatch(buildDay(overdue, d).tasks.find((t) => t.id === 'srs').title, /idiom/);
 });
 
 import { suggest, suggestFor, PART_DEFAULT } from '../lib/autocode.js';
@@ -590,6 +591,7 @@ test('P3/P4: question focus, topics, lesson matching', async () => {
     'How much will the man pay?': 'number',
     'When will the order be delivered?': 'time',
     'What is the purpose of the announcement?': 'topic',
+    'What are the speakers discussing?': 'topic',
     'According to the speaker, what has caused a delay?': 'reason',
     'What are listeners asked to do?': 'request',
     'Look at the graphic. Which floor will the man go to?': 'graphic',
@@ -710,9 +712,12 @@ test('backlog: missed tests carry over until made up or dismissed', async () => 
   let b = backlog(db(), today);
   assert.equal(b[0].id, 'full');
   assert.equal(b[0].date, d8);
-  // Made up one day late → gone.
-  b = backlog(db({ results: [{ kind: 'full', date: d9, L: 300, R: 300 }] }), today);
+  // Diagnostic done on day 1 and full #2 made up one day late → nothing owed.
+  b = backlog(db({ results: [{ kind: 'full', date: dateForDay(1, EXAM), L: 300, R: 300 }, { kind: 'full', date: d9, L: 300, R: 300 }] }), today);
   assert.ok(!b.some((x) => x.id === 'full'));
+  // Only one of the two fulls done so far → one still owed.
+  b = backlog(db({ results: [{ kind: 'full', date: d9, L: 300, R: 300 }] }), today);
+  assert.equal(b.filter((x) => x.id === 'full').length, 1);
   // Dismissed → gone.
   b = backlog(db({ ignore: { sessions: [], errorKeys: [], backlog: [`${d8}|full`] } }), today);
   assert.ok(!b.some((x) => x.id === 'full'));
@@ -724,4 +729,39 @@ test('backlog: missed tests carry over until made up or dismissed', async () => 
     assert.ok(hasR(backlog(db(withAssign), today)));
     assert.ok(!hasR(backlog(db({ ...withAssign, results: [{ kind: 'part', part: 'P5', set: a.set, test: 3, date: today, correct: 20, total: 30 }] }), today)));
   }
+});
+
+test('backlog: a full test done before the plan started counts for day 1', async () => {
+  const { backlog } = await import('../lib/backlog.js');
+  const day1 = dateForDay(1, EXAM);
+  const early = addDays(day1, -4);
+  const today = dateForDay(4, EXAM);
+  assert.equal(backlog(db(), today).filter((x) => x.id === 'full').length, 1);
+  assert.equal(backlog(db({ results: [{ kind: 'full', date: early, L: 425, R: 380 }] }), today).filter((x) => x.id === 'full').length, 0);
+});
+
+test('combined vocabulary task: big backlog pauses new words, small backlog opens idioms', async () => {
+  const { vocabQuota, overnightInflow } = await import('../lib/vocabplan.js');
+  const d = dateForDay(4, EXAM);
+  const prev = addDays(d, -1);
+  const snap = (due, totalCards = 2225, totalReviews = 2000) => ({ due, totalCards, totalReviews, learning: 1, reviewing: 0, mastered: 1, at: '10:00' });
+  const big = db({ settings: { newWordsPerDay: 50 }, vocab: { snaps: { [prev]: { first: snap(1281), last: snap(1222) }, [d]: { first: snap(1316), last: snap(1210, 2225, 2061) } }, rates: {} } });
+  assert.equal(overnightInflow(big, d), 94);
+  const q = vocabQuota(big, d);
+  assert.equal(q.phase, 'clear');
+  assert.equal(q.newTarget, 0);
+  assert.ok(q.reviewTarget >= 200 && q.reviewTarget <= 300, String(q.reviewTarget));
+  const title = buildDay(big, d).tasks.find((t) => t.id === 'srs').title;
+  assert.match(title, /tạm dừng từ mới/);
+  const small = db({ settings: { newWordsPerDay: 50 }, vocab: { snaps: { [d]: { first: snap(250), last: snap(250) } }, rates: {} } });
+  assert.equal(vocabQuota(small, d).newTarget, 20);
+  assert.equal(vocabQuota(small, d, false).newTarget, 0);
+});
+
+test('vocabulary review total is the largest source, not the sum', () => {
+  const d = dateForDay(4, EXAM);
+  const data = db({ vocab: { snaps: {}, rates: { [d]: { api: 21, review: 49, Good: 3, total: 49 } } } });
+  assert.equal(vocabDay(data, d).reviews, 49);
+  const t = buildDay(data, d).tasks.find((x) => x.id === 'srs');
+  assert.match(t.detail, /request Parroto 21 · bộ đếm "Đã hoàn thành" 49 · nút chấm 3/);
 });

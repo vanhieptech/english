@@ -3,6 +3,33 @@
 // It never clicks anything and never copies lesson or test content.
 
 (() => {
+  // Parroto pages may carry a language prefix (/vi/vocabulary/review): strip it before matching paths.
+  const tcPath = () => location.pathname.replace(/^\/(vi|en)(?=\/|$)/, '') || '/';
+  // Vietnamese UI labels (parroto.app/vi/...) mapped to the English labels the parsers look for.
+  // Longest first so "Tổng số Lần Ôn tập" is not caught by a shorter label.
+  const VI_LABELS = [
+    ['Quay về danh sách', 'Back to list'], ['Kết quả bài thi', 'Exam Result'], ['Kết quả luyện tập', 'Practice Result'],
+    ['Thời gian làm bài:', 'Time spent:'], ['KẾT QUẢ THEO PART', 'RESULTS BY PART'], ['Điểm cần cải thiện', 'Areas to Improve'],
+    ['GỢI Ý HỌC THÊM', 'KEEP IMPROVING'], ['BẢN ĐỒ CÂU HỎI', 'QUESTION MAP'], ['Tổng điểm', 'Total Score'],
+    ['ĐIỂM YẾU (TỔNG HỢP)', 'WEAK AREAS'], ['Số bài đã làm', 'Exams taken'], ['Điểm cao nhất', 'Best score'],
+    ['Điểm trung bình', 'Average'], ['Lần gần nhất', 'Latest'],
+    ['Thống Kê Học Tập', 'Learning Statistics'], ['Tổng số Lần Ôn tập', 'Total Reviews'], ['Tổng số Thẻ', 'Total Cards'],
+    ['Độ Chính xác', 'Accuracy'], ['Đã Thành thạo', 'Mastered'], ['Đang Ôn tập', 'Reviewing'], ['Đang Học', 'Learning'], ['Đến Hạn', 'Due'],
+    ['TIẾN ĐỘ ÔN TẬP', 'REVIEW PROGRESS'], ['Đã Hoàn thành', 'Completed'], ['Còn lại', 'Remaining'], ['Tổng cộng', 'Total'],
+    ['Giải thích:', 'Explanation:'],
+  ];
+  function en(text) {
+    let t = String(text || '');
+    if (!/[À-ỹ]/.test(t)) return t;
+    for (const [vi, e] of VI_LABELS) t = t.split(vi).join(e);
+    return t
+      .replace(/(\d+)\s*\/\s*(\d+)\s+THẺ/g, '$1 / $2 CARDS')
+      .replace(/sai\s+(\d+)\s+lần/gi, '$1 wrong')
+      .replace(/^Câu\s+(\d{1,3})$/gm, 'Q.$1')
+      .replace(/^SAI$/gm, 'INCORRECT').replace(/^ĐÚNG$/gm, 'CORRECT').replace(/^BỎ QUA$/gm, 'Skipped');
+  }
+  const RATING_VI = { 'Học lại': 'Again', 'Khó': 'Hard', 'Tốt': 'Good', 'Dễ': 'Easy', 'Thành thạo': 'Master' };
+  const isVi = () => /^vi/i.test(document.documentElement.lang || '') || /^\/vi(\/|$)/.test(location.pathname);
   const TICK = 15; // seconds
   const IDLE_LIMIT = 120000; // stop counting after 2 minutes without activity
   let lastActivity = Date.now();
@@ -46,7 +73,7 @@
     if (document.visibilityState !== 'visible') return;
     const active = Date.now() - lastActivity < IDLE_LIMIT || mediaPlaying();
     if (!active) return;
-    send({ type: 'tick', cat: category(location.pathname), sec: TICK });
+    send({ type: 'tick', cat: category(tcPath()), sec: TICK });
   }, TICK * 1000);
 
   // ---- TOEIC Listening topic page: lesson list with scores ----
@@ -78,11 +105,11 @@
 
   // ---- Lesson page: score after "LESSON COMPLETE" ----
   function parseLesson() {
-    const m = location.pathname.match(/^\/lessons\/(dictation|shadowing)\/([^/?#]+)/);
+    const m = tcPath().match(/^\/lessons\/(dictation|shadowing)\/([^/?#]+)/);
     if (!m) return null;
     const main = document.querySelector('main');
     if (!main) return null;
-    const text = main.innerText;
+    const text = en(main.innerText);
     const sc = text.match(/(\d{1,3})\s*\n?\s*LESSON COMPLETE/i);
     if (!sc) return null;
     const title = document.title.split(' - ')[0].trim();
@@ -91,11 +118,11 @@
 
   // ---- Exam result page: /exams/toeic/session/<id>/result ----
   function parseResult() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
     if (!m) return null;
     const main = document.querySelector('main');
     if (!main) return null;
-    const text = main.innerText;
+    const text = en(main.innerText);
     const isExam = /^\s*Back to list\s*\n+\s*Exam Result/i.test(text) || /\nExam Result\n/.test(text);
     const isPractice = /Practice Result/i.test(text.slice(0, 200));
     if (!isExam && !isPractice) return null;
@@ -110,7 +137,7 @@
     if (!Object.keys(parts).length) return null;
     const raw = {
       session: m[1],
-      testName: document.title.replace(/^Result\s*[—-]\s*/, '').replace(/\s*\|\s*Parroto\s*$/, '').trim(),
+      testName: document.title.replace(/^(Result|Kết quả)\s*[—-]\s*/, '').replace(/\s*\|\s*Parroto\s*$/, '').trim(),
       mode: isExam ? 'test' : 'practice',
       parts,
     };
@@ -132,7 +159,7 @@
       raw.tags = tags;
     }
     // Question map: green = correct, red = incorrect, muted = skipped.
-    const label = [...main.querySelectorAll('*')].find((e) => e.children.length === 0 && /^question map$/i.test(e.textContent.trim()));
+    const label = [...main.querySelectorAll('*')].find((e) => e.children.length === 0 && /^(question map|bản đồ câu hỏi)$/i.test(e.textContent.trim()));
     if (label) {
       const box = label.parentElement.parentElement;
       const qmap = { correct: [], wrong: [], skipped: [] };
@@ -158,7 +185,7 @@
   const content = (t) => words(t).filter((w) => w.length >= 4 && !STOP.has(w));
 
   function reviewFeatures(block, qNum) {
-    const text = block.innerText;
+    const text = en(block.innerText);
     const status = (text.match(/\n\s*(INCORRECT|CORRECT|Skipped|SKIPPED|Unanswered)\s*\n/) || [])[1] || '';
     const letters = [...block.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^[A-D]$/.test(e.textContent.trim()));
     const opts = [];
@@ -170,7 +197,7 @@
       opts.push({ letter: el.textContent.trim(), text: optText, chosen: /(border|bg)-red-/.test(cls), correct: /(border|bg)-green-/.test(cls) });
     }
     if (!opts.length) return null;
-    const expl = (text.split(/Explanation:/i)[1] || '').trim();
+    const expl = (text.split(/(?:Explanation|Giải thích):/i)[1] || '').trim();
     const head = text.split(/\n\s*A\s*\n/)[0];
     const question = head.replace(/^[\s\S]*?(INCORRECT|CORRECT|Skipped|SKIPPED|Unanswered)\s*/i, '').trim();
     const chosenIdx = opts.findIndex((o) => o.chosen);
@@ -218,17 +245,17 @@
   }
 
   function parseReview() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
     if (!m) return null;
     const main = document.querySelector('main');
     if (!main) return null;
-    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^Q\.\d+$/.test(e.textContent.trim()));
+    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^(Q\.\d+|Câu\s+\d+)$/.test(e.textContent.trim()));
     const out = [];
     for (const lab of labels) {
       let block = lab.parentElement;
-      for (let i = 0; i < 6 && block && !/Explanation:/i.test(block.innerText); i++) block = block.parentElement;
+      for (let i = 0; i < 6 && block && !/(?:Explanation|Giải thích):/i.test(en(block.innerText)); i++) block = block.parentElement;
       if (!block) continue;
-      const f = reviewFeatures(block, Number(lab.textContent.trim().slice(2)));
+      const f = reviewFeatures(block, Number(lab.textContent.match(/\d+/)[0]));
       if (f) out.push(f);
     }
     return out.length ? { session: m[1], items: out } : null;
@@ -264,7 +291,7 @@
 
   function explanationNode(block) {
     // Smallest element that starts with "Explanation:" and also holds the explanation text.
-    return [...block.querySelectorAll('*')].find((e) => /^\s*Explanation:/i.test(e.textContent) && e.textContent.trim().length > 25 && ![...e.children].some((c) => /^\s*Explanation:/i.test(c.textContent) && c.textContent.trim().length > 25));
+    return [...block.querySelectorAll('*')].find((e) => /^\s*(?:Explanation|Giải thích):/i.test(e.textContent) && e.textContent.trim().length > 25 && ![...e.children].some((c) => /^\s*(?:Explanation|Giải thích):/i.test(c.textContent) && c.textContent.trim().length > 25));
   }
 
   function finishDiag(session, q, code, reason) {
@@ -276,12 +303,12 @@
     const st = diagState[q] || { step: 1 };
     const part = partOf(q);
     const expl = explanationNode(block);
-    const text = block.innerText;
+    const text = en(block.innerText);
     const correctOpt = (() => {
       const g = [...block.querySelectorAll('[class*="border-green"]')][0];
       return g ? g.innerText.replace(/^[A-D]\s*/, '').trim() : '';
     })();
-    const keyLines = part === 'P1' ? [correctOpt].filter(Boolean) : quotesFrom((text.split(/Explanation:/i)[1] || ''));
+    const keyLines = part === 'P1' ? [correctOpt].filter(Boolean) : quotesFrom((text.split(/(?:Explanation|Giải thích):/i)[1] || ''));
     if (expl) expl.style.filter = st.step === 'done' || st.step >= 3 || st.revealed ? '' : 'blur(5px)';
     let html = `<b>Chẩn đoán nghe – câu ${q}</b> <span style="opacity:.7">(TOEIC Coach)</span><br>`;
     const tBtn = `<button data-tcd="transcript" style="${BTN}">📝 Lời thoại đầy đủ (Whisper)</button>`;
@@ -328,18 +355,18 @@
   }
 
   function injectDiagnosis() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
     if (!m) return;
     const main = document.querySelector('main');
     if (!main) return;
-    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^Q\.\d+$/.test(e.textContent.trim()));
+    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^(Q\.\d+|Câu\s+\d+)$/.test(e.textContent.trim()));
     for (const lab of labels) {
-      const q = Number(lab.textContent.trim().slice(2));
+      const q = Number(lab.textContent.match(/\d+/)[0]);
       if (partOf(q) === 'R') continue;
       let block = lab.parentElement;
-      for (let i = 0; i < 6 && block && !/Explanation:/i.test(block.innerText); i++) block = block.parentElement;
+      for (let i = 0; i < 6 && block && !/(?:Explanation|Giải thích):/i.test(en(block.innerText)); i++) block = block.parentElement;
       if (!block) continue;
-      if (!/\n\s*(INCORRECT|Skipped|SKIPPED|Unanswered)\s*\n/.test(block.innerText)) continue;
+      if (!/\n\s*(INCORRECT|Skipped|SKIPPED|Unanswered)\s*\n/.test(en(block.innerText))) continue;
       if (block.querySelector(':scope > .tc-diag, .tc-diag')) continue;
       const box = document.createElement('div');
       box.className = 'tc-diag';
@@ -400,19 +427,34 @@
     document.head.appendChild(st);
   }
 
+  // Wrong / skipped question numbers from the page's own Question Map (colour-based, independent of UI language).
+  function wrongFromMap() {
+    try {
+      const r = parseResult();
+      return r && r.qmap ? new Set([...r.qmap.wrong, ...r.qmap.skipped]) : null;
+    } catch { return null; }
+  }
+
+  const Q_LABEL = /^(Q\.?\s?\d{1,3}|Question\s+\d{1,3}|Câu\s+\d{1,3})$/i;
+  const STATUS_WRONG = /\n\s*(INCORRECT|Incorrect|Wrong|Skipped|SKIPPED|Unanswered|Not answered|Sai|Bỏ qua|Chưa trả lời)\s*\n/;
+  const lastScan = { labels: 0, blocks: 0, map: null };
+
   function visibleBlocks() {
     const main = document.querySelector('main');
     if (!main) return [];
-    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^Q\.\d+$/.test(e.textContent.trim()) && e.offsetParent !== null);
+    const labels = [...main.querySelectorAll('*')].filter((e) => e.children.length === 0 && Q_LABEL.test(e.textContent.trim()) && e.offsetParent !== null && !e.closest('.tc-tools,.tc-diag,.tc-bar'));
+    const wrongSet = wrongFromMap();
     const out = [];
     for (const lab of labels) {
       let block = lab.parentElement;
-      for (let i = 0; i < 6 && block && !/Explanation:/i.test(block.innerText); i++) block = block.parentElement;
+      // A question block is the nearest ancestor that also holds the A–D options.
+      for (let i = 0; i < 6 && block && !(/Explanation:|Giải thích/i.test(en(block.innerText)) || block.querySelectorAll('button').length >= 4); i++) block = block.parentElement;
       if (!block) continue;
-      const q = Number(lab.textContent.trim().slice(2));
-      const wrong = /\n\s*(INCORRECT|Skipped|SKIPPED|Unanswered)\s*\n/i.test(block.innerText);
+      const q = Number(lab.textContent.match(/\d{1,3}/)[0]);
+      const wrong = wrongSet ? wrongSet.has(q) : STATUS_WRONG.test('\n' + en(block.innerText) + '\n');
       out.push({ q, block, wrong });
     }
+    Object.assign(lastScan, { labels: labels.length, blocks: out.length, map: wrongSet ? wrongSet.size : null });
     return out;
   }
 
@@ -422,7 +464,8 @@
       let box = el.parentElement;
       for (let i = 0; i < 3 && box && !/border/.test(box.className); i++) box = box.parentElement;
       const cls = box ? box.className : '';
-      const text = box ? box.innerText.replace(/^\s*[A-D]\s*/, '').trim() : '';
+      // Vietnamese pages add a translation line under each option: keep the English line only.
+      const text = box ? (box.innerText.replace(/^\s*[A-D]\s*/, '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '') : '';
       return { letter: el.textContent.trim(), text, correct: /(border|bg)-green-/.test(cls), chosen: /(border|bg)-red-/.test(cls) };
     });
   }
@@ -438,7 +481,7 @@
   function markParts(block) {
     const expl = explanationNode(block);
     if (expl) expl.classList.add('tc-expl');
-    const status = [...block.querySelectorAll('*')].find((e) => e.children.length === 0 && /^(INCORRECT|Incorrect|Skipped|SKIPPED|Unanswered)$/.test(e.textContent.trim()));
+    const status = [...block.querySelectorAll('*')].find((e) => e.children.length === 0 && /^(INCORRECT|Incorrect|Skipped|SKIPPED|Unanswered|SAI|Sai|BỎ QUA|Bỏ qua)$/.test(e.textContent.trim()));
     if (status) status.classList.add('tc-status');
     return expl;
   }
@@ -479,16 +522,16 @@
       html += `<div class="words" style="margin-top:6px">📖 Tra & lưu vào Parroto: ${shortOpts.map((o) => `<button data-tct="word" data-w="${o.text.replace(/"/g, '')}">${o.text.replace(/</g, '&lt;')}</button>`).join(' ')} <span style="opacity:.7">· hoặc bôi đen từ bất kỳ trong câu/giải thích</span></div>`;
     }
     if (part === 'P5' && p5type && opts.length === 4 && (!redo.on || redo.answered[q])) {
-      const stem = block.innerText.split('\n').map((x) => x.trim()).find((x) => /_{2,}/.test(x)) || '';
+      const stem = en(block.innerText).split('\n').map((x) => x.trim()).find((x) => /_{2,}/.test(x)) || '';
       const cat = p5type.classifyP5(stem, opts.map((o) => o.text));
       if (!p5catSent.has(`${session}|${q}`)) { p5catSent.add(`${session}|${q}`); send({ type: 'review', session, items: [{ q, cat }] }); }
       html += `<div style="margin-top:6px">📐 Dạng: <b>${p5type.P5_CATS[cat]}</b> – ${p5type.P5_TIPS[cat]} <button data-tct="drill" data-cat="${cat}">Luyện 5 câu dạng này</button></div>`;
     }
     if ((part === 'P3' || part === 'P4') && listen && (!redo.on || redo.answered[q])) {
       const lessons = Object.values(tcStore.lessons || {});
-      const pick = listen.matchLessons(block.innerText, lessons, 2);
-      const link = (l) => `<a href="https://parroto.app/lessons/dictation/${encodeURIComponent(l.slug || '')}" target="_blank" style="color:#93c5fd">${l.title.replace(/</g, '&lt;')}</a>${l.dictation != null ? ` (${l.dictation}/100)` : ''}`;
-      html += `<div style="margin-top:6px">🎧 Luyện kiểu hội thoại này trên Parroto (dictation rồi shadowing): ${pick.length ? pick.map(link).join(' · ') : lessons.length ? '<a href="https://parroto.app/topics/toeic-listening" target="_blank" style="color:#93c5fd">chọn bài cùng chủ đề</a>' : '<a href="https://parroto.app/topics/toeic-listening" target="_blank" style="color:#93c5fd">mở danh sách bài TOEIC Listening</a> một lần để extension đọc tên bài'}</div>`;
+      const pick = listen.matchLessons(en(block.innerText), lessons, 2);
+      const link = (l) => `<a href="https://parroto.app/vi/lessons/dictation/${encodeURIComponent(l.slug || '')}" target="_blank" style="color:#93c5fd">${l.title.replace(/</g, '&lt;')}</a>${l.dictation != null ? ` (${l.dictation}/100)` : ''}`;
+      html += `<div style="margin-top:6px">🎧 Luyện kiểu hội thoại này trên Parroto (dictation rồi shadowing): ${pick.length ? pick.map(link).join(' · ') : lessons.length ? '<a href="https://parroto.app/vi/topics/toeic-listening" target="_blank" style="color:#93c5fd">chọn bài cùng chủ đề</a>' : '<a href="https://parroto.app/vi/topics/toeic-listening" target="_blank" style="color:#93c5fd">mở danh sách bài TOEIC Listening</a> một lần để extension đọc tên bài'}</div>`;
     }
     box.innerHTML = html;
     const saveWhy = () => {
@@ -559,7 +602,7 @@
   }
 
   function injectTools() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
     if (!m) return;
     ensureStyle();
     const session = m[1];
@@ -584,7 +627,8 @@
       const coded = wrong.filter((b) => errorFor(session, b.q)).length;
       const due = tcStore.errors.filter((e) => e.srcKey && e.srcKey.startsWith(session + '|') && e.redo && !e.redo.done && e.redo.due <= todayStr()).length;
       bar.innerHTML = `<b>TOEIC Coach</b><button data-tcb="redo" class="${redo.on ? 'on' : ''}">${redo.on ? 'Thoát làm lại' : `Làm lại câu sai của Part này (${wrong.length})`}</button>
-        <span>Đã gắn mã ${coded}/${wrong.length} câu sai ở Part này${due ? ` · <b>${due}</b> câu của đề này đến hạn làm lại hôm nay` : ''}</span>`;
+        <span>Đã gắn mã ${coded}/${wrong.length} câu sai ở Part này${due ? ` · <b>${due}</b> câu của đề này đến hạn làm lại hôm nay` : ''}</span>
+        ${wrong.length ? '' : `<span style="opacity:.75">${blocks.length ? `Part này không có câu sai (đọc được ${blocks.length} câu).` : 'Chưa đọc được câu nào: mở mục Review answers rồi bấm tab Part.'}${lastScan.map == null ? ' · không thấy Question Map' : ''}</span>`}`;
     }
     for (const { q, block } of wrong) {
       markParts(block);
@@ -643,7 +687,7 @@
   }
 
   function wordContext(node) {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/result/);
     if (!m) return {};
     const hit = visibleBlocks().find((b) => b.block.contains(node));
     if (!hit) return { session: m[1] };
@@ -656,7 +700,7 @@
     setTimeout(() => {
       const sel = window.getSelection();
       const text = sel ? sel.toString().trim().replace(/\s+/g, ' ') : '';
-      if (!/^\/exams\/toeic\/session\/[^/]+\/result/.test(location.pathname) || !/^[A-Za-z][A-Za-z'-]*( [A-Za-z][A-Za-z'-]*){0,3}$/.test(text) || text.length > 40
+      if (!/^\/exams\/toeic\/session\/[^/]+\/result/.test(tcPath()) || !/^[A-Za-z][A-Za-z'-]*( [A-Za-z][A-Za-z'-]*){0,3}$/.test(text) || text.length > 40
         || (sel.anchorNode && sel.anchorNode.parentElement && sel.anchorNode.parentElement.closest('[role=dialog],.tc-tools,.tc-diag,.tc-bar'))) { hideWordBtn(); return; }
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       const ctx = wordContext(sel.anchorNode);
@@ -690,7 +734,7 @@
     for (let i = 0; i < 4 && card && !card.querySelector('p'); i++) card = card.parentElement;
     const sense = card ? [...card.querySelectorAll('p')].map((p) => p.innerText.trim()).find((t) => t.length > 20 && !t.startsWith('UK') && !t.startsWith('US')) || '' : '';
     const ctx = pendingWord && pendingWord.word.toLowerCase() === word.toLowerCase() && Date.now() - pendingWord.at < 600000 ? pendingWord : {};
-    send({ type: 'vocabSave', word, sense: sense.slice(0, 160), session: ctx.session || null, q: ctx.q || null, part: ctx.part || null, code: ctx.code || null, page: location.pathname });
+    send({ type: 'vocabSave', word, sense: sense.slice(0, 160), session: ctx.session || null, q: ctx.q || null, part: ctx.part || null, code: ctx.code || null, page: tcPath() });
   }, true);
 
   // ---- Reading pacing overlay on the exam-taking page (/exams/toeic/session/<id>) ----
@@ -700,7 +744,7 @@
   const paceState = { session: null, start: null, last: null, qSecs: {}, groups: null, sentAt: 0, warned: {} };
 
   function readTimer() {
-    const submit = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'SUBMIT');
+    const submit = [...document.querySelectorAll('button')].find((b) => /^(SUBMIT|NỘP BÀI)$/i.test(b.innerText.trim()));
     let root = submit;
     for (let i = 0; i < 5 && root; i++) {
       root = root.parentElement;
@@ -720,17 +764,17 @@
     let curN = cur ? Number(cur.innerText.trim()) : null;
     if (!curN) {
       // Before any click Parroto marks no current question: use the first question heading on screen.
-      const vis = [...document.querySelectorAll('p')].find((e) => /^Question \d+$/.test(e.textContent.trim()) && (() => { const r = e.getBoundingClientRect(); return r.bottom > 60 && r.top < window.innerHeight; })());
-      if (vis) curN = Number(vis.textContent.trim().slice(9));
+      const vis = [...document.querySelectorAll('p')].find((e) => /^(Question|Câu)\s+\d+$/.test(e.textContent.trim()) && (() => { const r = e.getBoundingClientRect(); return r.bottom > 60 && r.top < window.innerHeight; })());
+      if (vis) curN = Number(vis.textContent.match(/\d+/)[0]);
     }
     return { cur: curN, answered: nav.filter((b) => /bg-green-500/.test(b.className)).map((b) => Number(b.innerText.trim())) };
   }
 
   function p7Groups() {
-    const heads = [...document.querySelectorAll('p')].filter((e) => /^Question \d+$/.test(e.textContent.trim()));
+    const heads = [...document.querySelectorAll('p')].filter((e) => /^(Question|Câu)\s+\d+$/.test(e.textContent.trim()));
     const map = new Map();
     for (const h of heads) {
-      const n = Number(h.textContent.trim().slice(9));
+      const n = Number(h.textContent.match(/\d+/)[0]);
       if (n < 147) continue;
       let el = h;
       for (let i = 0; i < 10 && el; i++) { el = el.parentElement; if (el && el.querySelector('img')) break; }
@@ -756,7 +800,7 @@
   }
 
   function paceTick() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
     const old = document.getElementById('tc-pace');
     if (!m || !pace) { if (old) old.remove(); return; }
     const session = m[1];
@@ -812,16 +856,16 @@
 
   function listeningSets() {
     const audios = [...document.querySelectorAll('audio')];
-    const heads = [...document.querySelectorAll('p')].filter((e) => /^Question \d+$/.test(e.textContent.trim()));
+    const heads = [...document.querySelectorAll('p')].filter((e) => /^(Question|Câu)\s+\d+$/.test(e.textContent.trim()));
     const sets = [];
     for (const a of audios) {
       const qs = heads.filter((h) => a.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)
         .filter((h) => { const nxt = audios[audios.indexOf(a) + 1]; return !nxt || (h.compareDocumentPosition(nxt) & Node.DOCUMENT_POSITION_FOLLOWING); })
         .map((h) => {
-          const n = Number(h.textContent.trim().slice(9));
+          const n = Number(h.textContent.match(/\d+/)[0]);
           let blk = h;
           for (let i = 0; i < 4 && blk && !/\n\s*A\s*\n/.test(blk.innerText); i++) blk = blk.parentElement;
-          const stem = blk ? (blk.innerText.split('\n').map((x) => x.trim()).filter((x) => x && !/^Question \d+$/.test(x) && !/^(Flag|Flagged|Unflag)$/i.test(x))[0] || '') : '';
+          const stem = blk ? (blk.innerText.split('\n').map((x) => x.trim()).filter((x) => x && !/^(Question|Câu)\s+\d+$/.test(x) && !/^(Flag|Flagged|Unflag|Đánh dấu|Đã đánh dấu|Bỏ đánh dấu)$/i.test(x))[0] || '') : '';
           return { n, stem };
         });
       if (qs.length) sets.push({ audio: a, qs });
@@ -830,7 +874,7 @@
   }
 
   function listenTick() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
     const old = document.getElementById('tc-listen');
     const { cur } = m ? navState() : { cur: null };
     if (!m || !listen || !cur || cur < 32 || cur > 100) { if (old) old.remove(); return; }
@@ -892,7 +936,7 @@
   const tipState = { key: null, open: false };
 
   function tipTick() {
-    const m = location.pathname.match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
+    const m = tcPath().match(/^\/exams\/toeic\/session\/([^/]+)\/?$/);
     const old = document.getElementById('tc-tips');
     if (!m || !tipsMod) { if (old) old.remove(); return; }
     const { cur } = navState();
@@ -933,7 +977,7 @@
 
   // ---- Exam history: /exams/toeic/history ----
   function parseHistory() {
-    if (!location.pathname.startsWith('/exams/toeic/history')) return null;
+    if (!tcPath().startsWith('/exams/toeic/history')) return null;
     const links = [...document.querySelectorAll('main a[href*="/exams/toeic/session/"]')];
     const items = [];
     for (const a of links) {
@@ -949,16 +993,19 @@
         score: lines.find((l) => /\d+\s*\/\s*\d+/.test(l)) || '',
         dateText: lines.find((l) => /\d{1,2}\/\d{1,2}\/\d{4}/.test(l)) || '',
       });
+      // Vietnamese pages write dates as day/month/year.
+      const dm = items[items.length - 1].dateText.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (dm && isVi()) items[items.length - 1].dateISO = `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
     }
     return items;
   }
 
   // ---- Exam analytics: /exams/toeic/analytics ----
   function parseAnalytics() {
-    if (!location.pathname.startsWith('/exams/toeic/analytics')) return null;
+    if (!tcPath().startsWith('/exams/toeic/analytics')) return null;
     const main = document.querySelector('main');
     if (!main) return null;
-    const text = main.innerText;
+    const text = en(main.innerText);
     const num = (label) => {
       const r = text.match(new RegExp('(\\d+)\\s*\\n+\\s*' + label, 'i'));
       return r ? Number(r[1]) : null;
@@ -975,10 +1022,10 @@
 
   // ---- Vocabulary statistics: parroto.app/vocabulary (account-wide, includes phone study) ----
   function parseVocabStats() {
-    if (location.pathname.replace(/\/$/, '') !== '/vocabulary') return null;
+    if (tcPath().replace(/\/$/, '') !== '/vocabulary') return null;
     const main = document.querySelector('main');
     if (!main) return null;
-    const text = main.innerText;
+    const text = en(main.innerText);
     const i = text.search(/Learning Statistics/i);
     if (i < 0) return null;
     const block = text.slice(i, i + 1200);
@@ -1004,13 +1051,65 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('button');
     if (!b) return;
-    const first = (b.querySelector('span') || b).textContent.trim();
+    const raw = (b.querySelector('span') || b).textContent.trim();
+    const first = RATING_VI[raw] || raw;
     const m = first.match(/^(Again|Hard|Good|Easy|Master)$/);
     if (!m) return;
+    // On the review page Parroto's own progress counter is used instead (it also counts keyboard and Quiz answers).
+    if (tcPath().startsWith('/vocabulary/review')) return;
     // Only count rating buttons (they show an interval such as "10 min" / "1-4 day"), or Master.
-    if (m[1] !== 'Master' && !/\d\s*(min|day|hour|month|year)/i.test(b.textContent)) return;
-    send({ type: 'vocabRate', rating: m[1], path: location.pathname });
+    if (m[1] !== 'Master' && !/\d\s*(min|day|hour|month|year|phút|ngày|giờ|tháng|năm)/i.test(b.textContent)) return;
+    send({ type: 'vocabRate', rating: m[1], path: tcPath() });
   }, true);
+
+  // ---- Review page (/vocabulary/review): count cards from Parroto's "REVIEW PROGRESS x / y CARDS" ----
+  // Works for every mode (Guess, Flashcard, Quiz, keyboard). Each increase is sent at once, so
+  // leaving or reloading the page loses nothing. The first reading of a page is only a baseline.
+  const reviewProg = { path: null, done: null, total: null };
+  function readReviewProgress() {
+    if (!tcPath().startsWith('/vocabulary/review')) { reviewProg.path = null; return; }
+    const main = document.querySelector('main');
+    const m = main && en(main.innerText).match(/REVIEW PROGRESS\s*\n+\s*(\d+)\s*\/\s*(\d+)/i);
+    if (!m) return;
+    const done = Number(m[1]);
+    const total = Number(m[2]);
+    // New page or a new session (counter went back): take a baseline only.
+    if (reviewProg.path !== location.href || reviewProg.done == null || done < reviewProg.done) {
+      Object.assign(reviewProg, { path: location.href, done, total });
+      return;
+    }
+    // The total can grow when "Again" puts a card back in the session; the done count still only goes up.
+    if (done > reviewProg.done) send({ type: 'vocabProgress', n: done - reviewProg.done });
+    Object.assign(reviewProg, { done, total });
+  }
+  setInterval(readReviewProgress, 700);
+
+  // Small live badge on vocabulary pages: extension version and today's count per source,
+  // so it is visible at once whether ratings reach the extension.
+  function vocabBadge() {
+    const onVocab = tcPath().startsWith('/vocabulary');
+    let el = document.getElementById('tc-vbadge');
+    if (!onVocab) { if (el) el.remove(); return; }
+    let ver = '?';
+    try { ver = chrome.runtime.getManifest().version; } catch {
+      // The extension was reloaded: this tab still runs the old script and can no longer count.
+      if (!el) { el = document.createElement('div'); el.id = 'tc-vbadge'; document.body.appendChild(el); }
+      el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483000;padding:6px 10px;border-radius:8px;background:#7f1d1d;color:#fff;font:12px -apple-system,Segoe UI,sans-serif';
+      el.textContent = 'TOEIC Coach đã được cập nhật: tải lại trang này (F5) để tiếp tục đếm.';
+      return;
+    }
+    const d = new Date().toLocaleDateString('sv-SE');
+    try {
+      chrome.storage.local.get('vocab', (x) => {
+        const r = x.vocab?.rates?.[d] || {};
+        const clicks = ['Hard', 'Good', 'Easy', 'Master'].reduce((n, k) => n + (r[k] || 0), 0);
+        if (!el) { el = document.createElement('div'); el.id = 'tc-vbadge'; document.body.appendChild(el); }
+        el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483000;padding:6px 10px;border-radius:8px;border:1px solid #6d9bff;background:rgba(20,30,60,.92);color:#e8efff;font:12px/1.4 -apple-system,Segoe UI,sans-serif';
+        el.textContent = `TOEIC Coach ${ver} · hôm nay đã ôn ${r.total || 0} thẻ (request ${r.api || 0} · trang ${r.review || 0} · nút ${clicks})`;
+      });
+    } catch { /* extension reloaded */ }
+  }
+  setInterval(vocabBadge, 1500);
 
   const reviewSent = new Set();
   let lastResultSent = '';
@@ -1019,7 +1118,7 @@
   let lastVocabSent = '';
 
   function scan() {
-    const path = location.pathname;
+    const path = tcPath();
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       pageSince = Date.now();
@@ -1055,7 +1154,7 @@
     if (vs) {
       const k = JSON.stringify(vs);
       if (k !== lastVocabSent) { lastVocabSent = k; send({ type: 'vocabStats', data: vs }); send({ type: 'scrapeOk', page: 'Vocabulary' }); }
-    } else if (location.pathname.replace(/\/$/, '') === '/vocabulary' && Date.now() - pageSince > 12000) {
+    } else if (tcPath().replace(/\/$/, '') === '/vocabulary' && Date.now() - pageSince > 12000) {
       send({ type: 'scrapeWarn', page: 'Vocabulary', msg: 'không đọc được bảng Learning Statistics' });
       pageSince = Date.now() + 600000;
     }

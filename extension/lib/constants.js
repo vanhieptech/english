@@ -1,6 +1,9 @@
 // Parroto structure (checked 21/11/2026) and study vocabulary.
 
 export const PARROTO = 'https://parroto.app';
+// Parroto pages are opened in Vietnamese (parroto.app/vi/...).
+export const LOCALE = '/vi';
+const SITE = PARROTO + LOCALE;
 
 export const SETS = [
   { slug: 'parroto-toeic-vol-1', name: 'Parroto Vol.1' },
@@ -14,17 +17,17 @@ export function setName(slug) {
 }
 
 export const LINKS = {
-  exams: `${PARROTO}/exams/toeic`,
-  analytics: `${PARROTO}/exams/toeic/analytics`,
-  history: `${PARROTO}/exams/toeic/history`,
-  result: (session) => `${PARROTO}/exams/toeic/session/${session}/result`,
-  listeningTopic: `${PARROTO}/topics/toeic-listening`,
-  vocabulary: `${PARROTO}/vocabulary`,
-  myVocabulary: `${PARROTO}/my-vocabulary`,
-  games: `${PARROTO}/games`,
-  test: (set, n) => `${PARROTO}/exams/toeic/${set}-test-${n}`,
-  dictation: (slug) => `${PARROTO}/lessons/dictation/${slug}`,
-  shadowing: (slug) => `${PARROTO}/lessons/shadowing/${slug}`,
+  exams: `${SITE}/exams/toeic`,
+  analytics: `${SITE}/exams/toeic/analytics`,
+  history: `${SITE}/exams/toeic/history`,
+  result: (session) => `${SITE}/exams/toeic/session/${session}/result`,
+  listeningTopic: `${SITE}/topics/toeic-listening`,
+  vocabulary: `${SITE}/vocabulary`,
+  myVocabulary: `${SITE}/my-vocabulary`,
+  games: `${SITE}/games`,
+  test: (set, n) => `${SITE}/exams/toeic/${set}-test-${n}`,
+  dictation: (slug) => `${SITE}/lessons/dictation/${slug}`,
+  shadowing: (slug) => `${SITE}/lessons/shadowing/${slug}`,
 };
 
 export const PARTS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];

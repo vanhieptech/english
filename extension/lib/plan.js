@@ -6,6 +6,7 @@ import { adjustments, weakestPart, dueErrors, weekSummary } from './rules.js';
 import { countToday, wrongToday, countSrcToday } from './drill.js';
 import { vocabDay, newWordsOn, reviewsOn, savedFromErrors } from './vocab.js';
 import { pendingPrompts } from './writing.js';
+import { vocabQuota, NEW_SOURCE } from './vocabplan.js';
 import { isCheckpoint } from './progress.js';
 
 // L / R: parts to drill ('weak' = weakest part of that section), or a special string.
@@ -177,12 +178,26 @@ export function buildDay(db, dateISO) {
     return { day, phase: phaseOf(day), plan, tasks, adjustments: [], notices, newAssign: null };
   }
 
-  // Morning warm-up (every non-exam day)
+  // Vocabulary: one combined task (review quota, then a few new idioms when the backlog allows).
+  const vq = vocabQuota(db, dateISO, (plan.vocab === 'new' || plan.vocab === 'last-new') && !eff.pauseNew);
+  const vTitle = vq.phase === 'clear'
+    ? `Từ vựng: ôn ${vq.reviewTarget} thẻ đến hạn · tạm dừng từ mới`
+    : vq.newTarget ? `Từ vựng: ôn ${vq.reviewTarget} thẻ + ${vq.newTarget} idiom mới` : `Từ vựng: ôn ${vq.reviewTarget} thẻ đến hạn`;
+  const vWhy = vq.phase === 'clear'
+    ? `Còn ${vq.startDue ?? vq.due ?? '?'} thẻ đến hạn: học thêm từ mới lúc này chỉ làm hàng đợi phình to. Chỉ tiêu ôn = trả hết nợ trong ${vq.clearBy} ngày + khoảng ${vq.inflow} thẻ mới đến hạn mỗi đêm. Từ mới (${NEW_SOURCE}) mở lại khi còn dưới 600 thẻ đến hạn.`
+    : vq.newTarget ? `Ôn trước, rồi học ${vq.newTarget} thẻ mới trong bộ ${NEW_SOURCE} (thành ngữ hay gặp ở câu hỏi ngụ ý Part 3/4 và Part 7). Bộ ETS chính bạn đã xem qua một lượt nên không cần thêm từ mới ở đó.`
+    : 'Hôm nay theo lộ trình chỉ ôn, không học từ mới.';
   add({
-    id: 'srs', time: st, title: 'Ôn tất cả thẻ từ đến hạn',
-    detail: vocabDetail(db, dateISO),
-    minutes: 20, link: LINKS.vocabulary, linkLabel: 'Mở Vocabulary',
-    autoDone: srsDone(db, dateISO), input: 'srs', progress: vocabProgress(db, dateISO),
+    id: 'srs', time: st, title: vTitle,
+    detail: `${vWhy} Mẹo: từ nhìn là biết ngay thì bấm Master để rời hàng đợi; chỉ bấm Again khi thật sự quên. ${vocabDetail(db, dateISO)}${(() => {
+      const r = db.vocab?.rates?.[dateISO];
+      if (!r) return '';
+      const clicks = ['Hard', 'Good', 'Easy', 'Master'].reduce((n, k) => n + (r[k] || 0), 0);
+      return ` Đếm hôm nay (lấy số lớn nhất): request Parroto ${r.api || 0} · bộ đếm "Đã hoàn thành" ${r.review || 0} · nút chấm ${clicks}.`;
+    })()}`,
+    minutes: vq.minutes, link: LINKS.vocabulary, linkLabel: 'Mở Vocabulary',
+    autoDone: vq.done || srsDone(db, dateISO) && vq.newDone >= vq.newTarget, input: 'srs',
+    progress: `ôn ${vq.reviewed}/${vq.reviewTarget}${vq.newTarget ? ` · idiom ${vq.newDone}/${vq.newTarget}` : ''}${vq.due != null ? ` · còn ${vq.due} đến hạn` : ''}`,
   });
   add({
     id: 'redo', time: addMin(st, 20), title: `Làm lại câu sai đến hạn (${due.length})`,
@@ -300,17 +315,7 @@ export function buildDay(db, dateISO) {
       });
     }
 
-    // Evening vocabulary
-    const allowNew = (plan.vocab === 'new' || plan.vocab === 'last-new') && !eff.pauseNew;
-    if (allowNew) {
-      add({
-        id: 'new', time: ev, title: `Học ${s.newWordsPerDay} từ mới`, detail: (plan.vocab === 'last-new' ? 'Ngày cuối học từ mới. ' : '') + 'Theo chủ đề, không xếp từ đồng nghĩa cùng lô. Extension tự đếm từ mới khi bạn mở lại trang Vocabulary trên Parroto sau khi học (tính cả học trên điện thoại).',
-        minutes: 25, link: LINKS.vocabulary, linkLabel: 'Mở Vocabulary', autoDone: newWordsOn(db, dateISO) >= s.newWordsPerDay, input: 'new',
-        progress: `${newWordsOn(db, dateISO)}/${s.newWordsPerDay} từ`,
-      });
-    } else {
-      add({ id: 'new', time: ev, title: 'Ôn thẻ từ (không học từ mới)', detail: eff.pauseNew ? 'Tạm dừng từ mới vì quá nhiều thẻ quá hạn.' : 'Theo lộ trình hôm nay chỉ ôn.', minutes: 20, link: LINKS.vocabulary });
-    }
+    // Evening vocabulary is part of the combined 'srs' task above.
     const p5n = countToday(db.drill?.log, 'p5', dateISO);
     const p2n = countToday(db.drill?.log, 'p2', dateISO);
     const p5target = eff.extraPart === 'P5' || adj.some((x) => x.id === 'code-G') ? 20 : 10;
@@ -431,7 +436,7 @@ function vocabProgress(db, dateISO) {
 
 function vocabDetail(db, dateISO) {
   const v = vocabDay(db, dateISO);
-  const base = 'Bộ ETS TOEIC Vocabulary + Saved Vocabulary. Xong khi số thẻ đến hạn (Due) về 0.';
+  const base = 'Ôn trong bộ ETS TOEIC Vocabulary và Saved Vocabulary; xong khi đạt chỉ tiêu ôn (hoặc Due về 0).';
   if (!v.hasSnapshot) return base + ' Mở trang Vocabulary trên Parroto để extension đọc số thẻ đến hạn.';
   return `${base} Parroto lúc ${v.updatedAt}: Due ${v.due}, tổng ${v.totals.totalCards} thẻ (Learning ${v.totals.learning ?? '–'} · Reviewing ${v.totals.reviewing ?? '–'} · Mastered ${v.totals.mastered ?? '–'}). Mở lại trang Vocabulary sau khi ôn để cập nhật.`;
 }

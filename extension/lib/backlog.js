@@ -13,11 +13,17 @@ const isTest = (id) => id in RANK || id === 'L' || id === 'R' || /^XP\d$/.test(i
 
 const hasParts = (r, parts) => parts.every((p) => (r.kind === 'part' && r.part === p) || (r.parts && r.parts[p] && r.parts[p].total > 0));
 
-// Was this missed task made up on a later day?
-// Full / half / checkpoint: each later result clears one missed task of that kind, oldest first.
 // Part sets: cleared once that exact set + test + part has a result on any date.
 function clearedPartSet(db, a) {
   return a && a.parts?.length && (db.results || []).some((r) => r.set === a.set && Number(r.test) === Number(a.test) && hasParts(r, a.parts));
+}
+
+function firstPlanDay(db) {
+  // planDay(d) === 1 for the first day of the 30-day plan.
+  let d = addDays(db.settings.examDate, -29);
+  while (planDay(d, db.settings.examDate) > 1) d = addDays(d, -1);
+  while (planDay(d, db.settings.examDate) < 1) d = addDays(d, 1);
+  return d;
 }
 
 export function backlog(db, dateISO, lookback = 4) {
@@ -37,23 +43,27 @@ export function backlog(db, dateISO, lookback = 4) {
       missed.push({ date: d, id: t.id, title: t.title, link: t.link, linkLabel: t.linkLabel, detail: t.detail, key: `${d}|${t.id}` });
     }
   }
-  // Make-ups for full / half / checkpoint, matched oldest first.
-  const after = (d, test) => (db.results || []).filter((r) => r.date > d && r.date <= dateISO && test(r));
+  // Full / half / checkpoint: count how many of each kind were due on the plan so far (day 1 up to
+  // yesterday) and how many you have done at any date up to today, including ones done early,
+  // before the plan started. Only the most recent "owed" missed items stay on the list.
   const kinds = {
     full: (r) => r.kind === 'full',
     halfL: (r) => r.kind !== 'full' && hasParts(r, LISTENING_PARTS),
     halfR: (r) => r.kind !== 'full' && hasParts(r, READING_PARTS),
     checkpoint: isCheckpoint,
   };
-  const usedResult = new Set();
-  const out = [];
-  for (const m of missed) {
-    const test = kinds[m.id];
-    if (test) {
-      const makeup = after(m.date, test).find((r) => !usedResult.has(r));
-      if (makeup) { usedResult.add(makeup); continue; }
-    }
-    out.push(m);
+  const due = {};
+  for (let d = firstPlanDay(db); d && d < dateISO; d = addDays(d, 1)) {
+    for (const t of buildDay(db, d).tasks || []) if (kinds[t.id]) due[t.id] = (due[t.id] || 0) + 1;
   }
+  const out = [];
+  const keepFrom = {};
+  for (const k of Object.keys(kinds)) {
+    const done = (db.results || []).filter((r) => r.date <= dateISO && kinds[k](r)).length;
+    const owed = Math.max(0, (due[k] || 0) - done);
+    const ofKind = missed.filter((m) => m.id === k);
+    keepFrom[k] = new Set(ofKind.slice(Math.max(0, ofKind.length - owed)));
+  }
+  for (const m of missed) if (!kinds[m.id] || keepFrom[m.id].has(m)) out.push(m);
   return out.sort((a, b) => rank(a.id) - rank(b.id) || (a.date < b.date ? -1 : 1));
 }

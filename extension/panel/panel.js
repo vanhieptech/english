@@ -176,7 +176,7 @@ function renderBacklog(d) {
       ${m.link ? `<button class="btn primary" data-open="${esc(m.link)}">${esc(m.linkLabel || 'Mở')}</button>` : ''}
       <button class="btn" data-backlog-skip="${esc(m.key)}" title="Bỏ việc này khỏi danh sách nợ">Bỏ qua</button>
     </div>`).join('')}
-    <div class="muted small" style="margin-top:6px">Ưu tiên đề full và bài mốc trước. Nếu hôm nay đã có đề full theo lịch, làm đề hôm nay trước rồi bù sau.</div></div>`;
+    ${list.some((m) => m.id === 'full' || m.id === 'checkpoint') ? '<div class="muted small" style="margin-top:6px">Ưu tiên đề full và bài mốc trước. Nếu hôm nay đã có đề full theo lịch, làm đề hôm nay trước rồi bù sau.</div>' : ''}</div>`;
 }
 
 // Skill indicators this week vs last week, shown at the top of Hôm nay.
